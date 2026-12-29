@@ -14,6 +14,8 @@ export default function CourtsAdmin() {
   const [err, setErr] = useState('');
   const [saving, setSaving] = useState(false);
   const [ok, setOk] = useState('');
+  const [imageFile, setImageFile] = useState(null);
+  const [imagePreview, setImagePreview] = useState('');
 
   const load = useCallback(async () => {
     const { data } = await supabase.from('courts').select('*').order('created_at', { ascending: false });
@@ -23,13 +25,32 @@ export default function CourtsAdmin() {
 
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
 
+  const chooseImage = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { setErr('File harus berupa gambar.'); e.target.value = ''; return; }
+    if (file.size > 5 * 1024 * 1024) { setErr('Ukuran gambar maksimal 5 MB.'); e.target.value = ''; return; }
+    setErr(''); setImageFile(file); setImagePreview(URL.createObjectURL(file));
+  };
+
   const save = async (e) => {
     e.preventDefault(); setSaving(true); setErr(''); setOk('');
     if (!form.name.trim()) { setSaving(false); return setErr('Nama lapangan wajib diisi.'); }
     if (!form.operating_days.length) { setSaving(false); return setErr('Pilih minimal satu hari operasional.'); }
+    let uploadedImageUrl = form.image_url || null;
+    if (imageFile) {
+      const extension = imageFile.name.split('.').pop()?.toLowerCase() || 'jpg';
+      const filePath = `courts/${globalThis.crypto.randomUUID()}.${extension}`;
+      const { error: uploadError } = await supabase.storage.from('court-images').upload(filePath, imageFile, {
+        cacheControl: '3600', upsert: false, contentType: imageFile.type,
+      });
+      if (uploadError) { setSaving(false); return setErr(`Gagal mengunggah gambar: ${uploadError.message}. Pastikan bucket court-images sudah dibuat dan policy Storage sudah dipasang.`); }
+      const { data: publicData } = supabase.storage.from('court-images').getPublicUrl(filePath);
+      uploadedImageUrl = publicData.publicUrl;
+    }
     const p = {
       name: form.name.trim(), operating_days: form.operating_days, sport: form.sport, city: form.city, surface: form.surface, setting: form.setting,
-      description: form.description, image_url: form.image_url || null,
+      description: form.description, image_url: uploadedImageUrl,
       price_per_hour: Number(form.price_per_hour), weekend_price: form.weekend_price === '' || form.weekend_price === null ? null : Number(form.weekend_price),
       open_hour: Number(form.open_hour), close_hour: Number(form.close_hour), rating: Number(form.rating), is_active: form.is_active,
     };
@@ -39,7 +60,7 @@ export default function CourtsAdmin() {
     setSaving(false);
     if (error) return setErr(error.code === '23505' ? 'Nama lapangan sudah dipakai.' : error.message);
     if (!data?.length) return setErr('Lapangan tidak ditemukan.');
-    setForm(null); setOk('Data lapangan berhasil disimpan.'); load();
+    setForm(null); setImageFile(null); setImagePreview(''); setOk('Data lapangan berhasil disimpan.'); load();
   };
 
   const toggleActive = async (c) => {
@@ -54,7 +75,7 @@ export default function CourtsAdmin() {
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-3">
         <div><h1 className="text-2xl font-extrabold">Data Lapangan</h1><p className="text-sm text-neutral-400">Kelola lapangan, jadwal operasional, dan tarif.</p></div>
-        <button onClick={() => { setErr(''); setForm({ ...EMPTY }); }} className="btn-primary"><Plus size={16} />Tambah</button>
+        <button onClick={() => { setErr(''); setImageFile(null); setImagePreview(''); setForm({ ...EMPTY }); }} className="btn-primary"><Plus size={16} />Tambah</button>
       </div>
 
       {ok && <p className="rounded-xl bg-brand/10 p-3 text-sm text-brand">{ok}</p>}
@@ -72,7 +93,7 @@ export default function CourtsAdmin() {
                   <p className="text-sm font-bold">{rupiah(c.price_per_hour)}<span className="text-[10px] font-normal text-neutral-500"> /jam{c.weekend_price ? ` · weekend ${rupiah(c.weekend_price)}` : ''}</span></p>
                 </div>
                 <div className="mt-2 flex gap-2">
-                  <button onClick={() => { setErr(''); setForm({ ...c, image_url: c.image_url || '', weekend_price: c.weekend_price ?? '' }); }} className="btn-ghost !px-3 !py-1.5 text-xs"><Pencil size={13} />Ubah</button>
+                  <button onClick={() => { setErr(''); setImageFile(null); setImagePreview(''); setForm({ ...c, image_url: c.image_url || '', weekend_price: c.weekend_price ?? '' }); }} className="btn-ghost !px-3 !py-1.5 text-xs"><Pencil size={13} />Ubah</button>
                   <button onClick={() => toggleActive(c)} className="btn-danger !px-3 !py-1.5 text-xs"><Power size={13} />{c.is_active ? 'Nonaktifkan' : 'Aktifkan'}</button>
                 </div>
               </div>
@@ -84,7 +105,7 @@ export default function CourtsAdmin() {
       {form && (
         <div className="fixed inset-0 z-50 grid place-items-end bg-black/70 backdrop-blur-sm sm:place-items-center">
           <form onSubmit={save} className="max-h-[92vh] w-full overflow-y-auto rounded-t-3xl border border-white/10 bg-neutral-950 p-5 sm:max-w-2xl sm:rounded-3xl sm:p-7">
-            <div className="mb-5 flex items-center justify-between"><h2 className="text-lg font-bold">{form.id ? 'Ubah Lapangan' : 'Tambah Lapangan'}</h2><button type="button" onClick={() => setForm(null)} className="text-neutral-400"><X /></button></div>
+            <div className="mb-5 flex items-center justify-between"><h2 className="text-lg font-bold">{form.id ? 'Ubah Lapangan' : 'Tambah Lapangan'}</h2><button type="button" onClick={() => { setForm(null); setImageFile(null); setImagePreview(''); }} className="text-neutral-400"><X /></button></div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="sm:col-span-2"><label className="label">Nama lapangan *</label><input required className="input" value={form.name} onChange={set('name')} /></div>
               <div><label className="label">Olahraga</label><select className="input" value={form.sport} onChange={set('sport')}>{SPORTS.map((s) => <option key={s}>{s}</option>)}</select></div>
@@ -98,7 +119,7 @@ export default function CourtsAdmin() {
               <div className="sm:col-span-2"><p className="label">Hari operasional *</p><div className="flex flex-wrap gap-3">{DAYS.map((d, i) => (
                 <label key={d} className="flex items-center gap-1 text-sm"><input type="checkbox" checked={form.operating_days.includes(i)} onChange={() => setForm({ ...form, operating_days: form.operating_days.includes(i) ? form.operating_days.filter((x) => x !== i) : [...form.operating_days, i].sort() })} />{d}</label>))}</div></div>
               <div><label className="label">Rating</label><input type="number" step="0.1" min="0" max="5" className="input" value={form.rating} onChange={set('rating')} /></div>
-              <div><label className="label">URL gambar</label><input className="input" value={form.image_url} onChange={set('image_url')} placeholder="https://..." /></div>
+              <div className="sm:col-span-2"><label className="label">Foto lapangan</label><input type="file" accept="image/*" onChange={chooseImage} className="input file:mr-3 file:rounded-lg file:border-0 file:bg-brand file:px-3 file:py-2 file:text-xs file:font-bold file:text-black" /><p className="mt-1 text-xs text-neutral-500">Pilih gambar dari perangkat (JPG, PNG, WEBP; maksimal 5 MB).</p>{(imagePreview || form.image_url) && <div className="mt-3 flex items-center gap-3"><img src={imagePreview || form.image_url} alt="Preview foto lapangan" className="h-24 w-36 rounded-xl border border-white/10 object-cover" /><span className="text-xs text-neutral-400">{imageFile ? imageFile.name : 'Foto saat ini'}</span></div>}</div>
               <div className="sm:col-span-2"><label className="label">Deskripsi</label><textarea rows={3} className="input" value={form.description || ''} onChange={set('description')} /></div>
               <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={form.is_active} onChange={set('is_active')} className="h-4 w-4 accent-[#d7ff00]" />Aktif (tampil untuk pelanggan)</label>
             </div>
