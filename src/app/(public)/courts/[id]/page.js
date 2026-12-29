@@ -18,6 +18,7 @@ export default function CourtDetail() {
   const [form, setForm] = useState({ name: '', phone: '', email: '' });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     supabase.from('courts').select('*').eq('id', id).maybeSingle().then(({ data }) => { setCourt(data); setLoading(false); });
@@ -30,7 +31,7 @@ export default function CourtDetail() {
       (data || []).forEach((r) => { for (let h = r.start_hour; h < r.end_hour; h++) s.add(h); });
       setBooked(s);
     });
-  }, [id, date]);
+  }, [id, date, reload]);
 
   if (loading) return <div className="grid place-items-center py-24 text-neutral-500"><Loader2 className="animate-spin" /></div>;
   if (!court) return <p className="card p-8 text-center text-neutral-400">Lapangan tidak ditemukan. <Link href="/" className="text-brand">Kembali</Link></p>;
@@ -41,6 +42,7 @@ export default function CourtDetail() {
   const isPast = (h) => isToday && h <= now.getHours();
   const dow = new Date(date + 'T00:00:00').getDay();
   const weekend = dow === 0 || dow === 6;
+  const closed = court.operating_days && !court.operating_days.includes(dow);
   const rate = weekend && court.weekend_price ? court.weekend_price : court.price_per_hour;
   const total = rate * sel.length;
   const start = sel.length ? Math.min(...sel) : null;
@@ -65,7 +67,7 @@ export default function CourtDetail() {
       p_name: form.name, p_phone: form.phone, p_email: form.email || null,
     });
     setBusy(false);
-    if (error) return setErr(error.message);
+    if (error) { setSel([]); setReload((n) => n + 1); return setErr(error.message); }
     router.push(`/reservasi?kode=${data.code}`);
   };
 
@@ -95,14 +97,14 @@ export default function CourtDetail() {
           <div>
             <label className="label">Pilih tanggal</label>
             <input type="date" min={todayStr()} value={date} onChange={(e) => e.target.value && setDate(e.target.value)} className="input" />
-            <p className="mt-1.5 text-xs text-neutral-500">{fmtDate(date)}{weekend && court.weekend_price ? ' · tarif akhir pekan' : ''}</p>
+            <p className="mt-1.5 text-xs text-neutral-500">{fmtDate(date)}{closed ? ' · lapangan tutup pada hari ini' : ''}{weekend && court.weekend_price ? ' · tarif akhir pekan' : ''}</p>
           </div>
 
           <div>
             <label className="label">Pilih jam (bisa lebih dari satu jam berurutan)</label>
             <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
               {hours.map((h) => {
-                const dis = booked.has(h) || isPast(h);
+                const dis = closed || booked.has(h) || isPast(h);
                 const on = sel.includes(h);
                 return (
                   <button key={h} type="button" disabled={dis} onClick={() => toggle(h)}
@@ -120,8 +122,8 @@ export default function CourtDetail() {
           </div>
 
           <div className="space-y-3">
-            <div><label className="label">Nama pemesan *</label><input required className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Nama lengkap" /></div>
-            <div><label className="label">No. HP / WhatsApp *</label><input required className="input" inputMode="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="08xxxxxxxxxx" /></div>
+            <div><label className="label">Nama pemesan *</label><input required maxLength={50} className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Nama lengkap" /></div>
+            <div><label className="label">No. HP / WhatsApp *</label><input required maxLength={15} className="input" inputMode="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="08xxxxxxxxxx" /></div>
             <div><label className="label">Email (opsional)</label><input type="email" className="input" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="nama@email.com" /></div>
           </div>
 

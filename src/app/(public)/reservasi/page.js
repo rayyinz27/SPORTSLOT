@@ -33,14 +33,16 @@ function Content() {
 
   useEffect(() => { setInput(kode); if (kode) load(kode); else setData(null); }, [kode, load]);
 
-  const pay = async () => {
+  const pay = async (result = 'success') => {
     setPaying(true); setErr('');
-    const { data: d, error } = await supabase.rpc('pay_reservation', { p_code: data.code, p_method: method });
+    const { data: d, error } = await supabase.rpc('pay_reservation', { p_code: data.code, p_method: method, p_result: result });
     setPaying(false);
-    if (error) setErr(error.message); else setData(d);
+    if (error) { await load(data.code); return setErr(error.message); }
+    setData(d);
+    if (d.unconfirmed) setErr('Status transaksi belum dapat dikonfirmasi. Pembayaran belum dianggap berhasil.');
   };
 
-  const step = data ? { pending: 0, verified: 1, paid: 2, cancelled: -1 }[data.status] : 0;
+  const step = data ? { pending: 0, verified: 1, paid: 2, cancelled: -1, rejected: -1 }[data.status] : 0;
   const steps = ['Reservasi dibuat', 'Diverifikasi admin', 'Lunas'];
 
   return (
@@ -92,6 +94,8 @@ function Content() {
 
             {data.status === 'pending' && <p className="rounded-xl bg-yellow-400/10 p-3 text-xs text-yellow-300">Reservasi Anda sedang menunggu verifikasi admin. Simpan kode di atas dan cek kembali beberapa saat lagi.</p>}
             {data.status === 'verified' && <p className="rounded-xl bg-sky-400/10 p-3 text-xs text-sky-300">✅ Konfirmasi: reservasi Anda telah diverifikasi{data.verified_at ? ` pada ${fmtDateTime(data.verified_at)}` : ''}. Silakan selesaikan pembayaran.</p>}
+            {data.status === 'rejected' && <p className="rounded-xl bg-red-500/10 p-3 text-xs text-red-400">Reservasi Anda ditolak admin. Silakan buat reservasi baru.</p>}
+            {data.status === 'verified' && data.payment?.status === 'failed' && <p className="rounded-xl bg-red-500/10 p-3 text-xs text-red-400">Pembayaran terakhir gagal. Anda dapat mencoba lagi.</p>}
             {data.status === 'cancelled' && <p className="rounded-xl bg-red-500/10 p-3 text-xs text-red-400">Reservasi ini dibatalkan. Silakan buat reservasi baru.</p>}
           </div>
 
@@ -103,12 +107,16 @@ function Content() {
                   <button key={v} onClick={() => setMethod(v)} className={`flex flex-col items-center gap-2 rounded-2xl border p-3 text-xs font-semibold transition ${method === v ? 'border-brand bg-brand/10 text-brand' : 'border-white/10 bg-neutral-900 text-neutral-300'}`}><Icon size={20} />{v}</button>
                 ))}
               </div>
-              <button onClick={pay} disabled={paying} className="btn-primary w-full py-4 text-base">{paying ? <Loader2 className="animate-spin" size={18} /> : `Bayar ${rupiah(data.total_price)}`}</button>
+              <button onClick={() => pay()} disabled={paying} className="btn-primary w-full py-4 text-base">{paying ? <Loader2 className="animate-spin" size={18} /> : `Bayar ${rupiah(data.total_price)}`}</button>
+              <div className="flex justify-center gap-4 text-[11px] text-neutral-500 underline">
+                <button type="button" disabled={paying} onClick={() => pay('failed')}>Simulasi gagal</button>
+                <button type="button" disabled={paying} onClick={() => pay('timeout')}>Simulasi tanpa respons</button>
+              </div>
               <p className="text-center text-[11px] text-neutral-500">Pembayaran diproses melalui layanan pembayaran pihak ketiga (disimulasikan pada versi tugas ini).</p>
             </div>
           )}
 
-          {data.payment && (
+          {data.payment?.status === 'paid' && (
             <div id="invoice" className="card space-y-4 p-5 md:p-6">
               <div className="flex items-start justify-between">
                 <div><p className="text-xs text-neutral-500">INVOICE</p><p className="text-lg font-extrabold">{data.payment.invoice_no}</p></div>

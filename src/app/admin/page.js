@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Download, Loader2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { rupiah, pad, fmtShort, STATUS } from '@/lib/utils';
@@ -12,30 +12,24 @@ export default function ReportPage() {
   const [to, setTo] = useState(`${y}-${m}-${last}`);
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [rep, setRep] = useState(null);
+  const [err, setErr] = useState('');
 
   const load = useCallback(async () => {
-    setLoading(true);
+    setLoading(true); setErr('');
+    const { data: sum, error } = await supabase.rpc('get_report', { p_from: from || null, p_to: to || null });
+    if (error) { setErr(error.message); setRep(null); setRows([]); return setLoading(false); }
+    setRep(sum);
     const { data } = await supabase.from('reservations').select('*, courts(name)')
       .gte('booking_date', from).lte('booking_date', to).order('booking_date', { ascending: false }).order('start_hour');
     setRows(data || []); setLoading(false);
   }, [from, to]);
   useEffect(() => { load(); }, [load]);
 
-  const s = useMemo(() => {
-    const paid = rows.filter((r) => r.status === 'paid');
-    const per = {};
-    rows.filter((r) => r.status !== 'cancelled').forEach((r) => {
-      const n = r.courts?.name || '-';
-      per[n] = per[n] || { count: 0, revenue: 0 };
-      per[n].count++; if (r.status === 'paid') per[n].revenue += r.total_price;
-    });
-    return {
-      total: rows.length, paid: paid.length,
-      waiting: rows.filter((r) => r.status === 'pending' || r.status === 'verified').length,
-      revenue: paid.reduce((a, r) => a + r.total_price, 0),
-      per: Object.entries(per).sort((a, b) => b[1].revenue - a[1].revenue),
-    };
-  }, [rows]);
+  const s = {
+    total: rep?.total ?? 0, paid: rep?.paid ?? 0, waiting: rep?.waiting ?? 0, revenue: rep?.revenue ?? 0,
+    per: (rep?.per_court ?? []).map((c) => [c.name, c]),
+  };
   const maxRev = Math.max(1, ...s.per.map(([, v]) => v.revenue));
 
   const exportCsv = () => {
@@ -68,6 +62,8 @@ export default function ReportPage() {
         <Stat label="Menunggu" value={s.waiting} />
         <Stat label="Pendapatan" value={rupiah(s.revenue)} accent />
       </div>
+
+      {err && <p className="rounded-xl bg-red-500/10 p-3 text-sm text-red-400">{err}</p>}
 
       {loading ? <div className="grid place-items-center py-16 text-neutral-500"><Loader2 className="animate-spin" /></div> : (
         <div className="grid gap-6 xl:grid-cols-3">

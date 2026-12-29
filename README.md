@@ -18,6 +18,7 @@ Next.js 14 (App Router) + Tailwind CSS + Supabase. Responsif untuk mobile, table
    npm install
    npm run dev      # http://localhost:3000
    ```
+- Setelah `schema.sql`, jalankan juga `supabase/migration_v2.sql` (wajib).
 6. Deploy: push ke GitHub lalu import ke Vercel, isi 2 environment variable yang sama.
 
 ## Alur & pemetaan ke SRS

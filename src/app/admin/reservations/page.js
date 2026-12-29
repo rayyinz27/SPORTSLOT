@@ -4,7 +4,7 @@ import { Loader2, Check, X, Phone } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { rupiah, pad, fmtShort, STATUS } from '@/lib/utils';
 
-const TABS = [['all', 'Semua'], ['pending', 'Menunggu Verifikasi'], ['verified', 'Menunggu Bayar'], ['paid', 'Lunas'], ['cancelled', 'Dibatalkan']];
+const TABS = [['all', 'Semua'], ['pending', 'Menunggu Verifikasi'], ['verified', 'Menunggu Bayar'], ['paid', 'Lunas'], ['rejected', 'Ditolak'], ['cancelled', 'Dibatalkan']];
 
 export default function ReservationsPage() {
   const [rows, setRows] = useState([]);
@@ -20,12 +20,13 @@ export default function ReservationsPage() {
   }, []);
   useEffect(() => { load(); }, [load]);
 
-  const update = async (r, patch, msg) => {
+  const act = async (r, fn, args, msg) => {
     if (msg && !confirm(msg)) return;
     setBusyId(r.id); setErr('');
-    const { error } = await supabase.from('reservations').update(patch).eq('id', r.id);
+    const { error } = await supabase.rpc(fn, { p_id: r.id, ...args });
     setBusyId(null);
-    if (error) setErr(error.message); else load();
+    if (error) setErr(error.message);
+    load();
   };
 
   const list = tab === 'all' ? rows : rows.filter((r) => r.status === tab);
@@ -58,8 +59,9 @@ export default function ReservationsPage() {
               <div className="flex items-center justify-between border-t border-white/5 pt-3">
                 <p className="font-extrabold">{rupiah(r.total_price)}</p>
                 <div className="flex gap-2">
-                  {r.status === 'pending' && <button disabled={busyId === r.id} onClick={() => update(r, { status: 'verified', verified_at: new Date().toISOString() })} className="btn-primary !px-4 !py-2"><Check size={14} />Verifikasi</button>}
-                  {(r.status === 'pending' || r.status === 'verified') && <button disabled={busyId === r.id} onClick={() => update(r, { status: 'cancelled' }, `Batalkan reservasi ${r.code}?`)} className="btn-danger"><X size={14} />Batalkan</button>}
+                  {r.status === 'pending' && <button disabled={busyId === r.id} onClick={() => act(r, 'verify_reservation', { p_decision: 'verified' })} className="btn-primary !px-4 !py-2"><Check size={14} />Setuju</button>}
+                  {r.status === 'pending' && <button disabled={busyId === r.id} onClick={() => act(r, 'verify_reservation', { p_decision: 'rejected' }, `Tolak reservasi ${r.code}?`)} className="btn-danger">Tolak</button>}
+                  {(r.status === 'pending' || r.status === 'verified') && <button disabled={busyId === r.id} onClick={() => act(r, 'cancel_reservation', {}, `Batalkan reservasi ${r.code}?`)} className="btn-danger"><X size={14} />Batalkan</button>}
                 </div>
               </div>
             </div>

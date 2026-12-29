@@ -22,7 +22,9 @@ export const STATUS = {
   pending: { label: 'Menunggu Verifikasi', cls: 'bg-yellow-400/15 text-yellow-300' },
   verified: { label: 'Menunggu Pembayaran', cls: 'bg-sky-400/15 text-sky-300' },
   paid: { label: 'Lunas', cls: 'bg-brand/15 text-brand' },
+  rejected: { label: 'Ditolak', cls: 'bg-red-500/15 text-red-400' },
   cancelled: { label: 'Dibatalkan', cls: 'bg-red-500/15 text-red-400' },
 };
 
 export const SPORTS = ['Padel', 'Futsal', 'Badminton', 'Tenis', 'Basket', 'Mini Soccer'];
+export const DAYS = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
